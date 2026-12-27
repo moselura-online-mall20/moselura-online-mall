@@ -1,6 +1,8 @@
 {
-  "appId": "ug.co.moselura.onlinemall",
+  "appId": "ug.co.moselura.onlinemall.new",
   "appName": "Moselura Online Mall",
   "webDir": "www",
-  "server": { "androidScheme": "https" }
+  "server": {
+    "androidScheme": "https"
+  }
 }
