@@ -1,4 +1,4 @@
-name: Build Moselura Android APK
+name: Build Moselura Signed Release APK
 
 on:
   workflow_dispatch:
@@ -11,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -28,23 +28,62 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Prepare shop files
+      - name: Prepare shop
         run: |
           mkdir -p www
           cp index.html manifest.webmanifest sw.js icon.svg www/
-
-      - name: Build Android APK
-        run: |
           npm install @capacitor/android
           npx cap add android
           npx cap sync android
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_FILE: ${{ secrets.ANDROID_KEYSTORE_FILE }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "android/app/$KEYSTORE_FILE"
+
+      - name: Configure signing
+        env:
+          STORE_FILE: ${{ secrets.ANDROID_KEYSTORE_FILE }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s = s.replace(
+              "    buildTypes {",
+              """    signingConfigs {
+                  release {
+                      storeFile file(System.getenv("STORE_FILE"))
+                      storePassword System.getenv("STORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+
+              buildTypes {""",
+              1
+          )
+          s = s.replace(
+              "        release {",
+              "        release {\\n            signingConfig signingConfigs.release",
+              1
+          )
+          p.write_text(s)
+          PY
+
+      - name: Build signed APK
+        run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Upload APK
+      - name: Upload final APK
         uses: actions/upload-artifact@v4
         with:
-          name: moselura-online-mall-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: Moselura-Online-Mall-Final-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
